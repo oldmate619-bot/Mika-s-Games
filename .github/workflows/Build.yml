@@ -2,65 +2,62 @@ name: Build Mika's Games APK
 
 on:
   push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: build-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-android:
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Python 3.10
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: "3.10"
 
-      - name: Install system dependencies for Buildozer
+      - name: Install system packages
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential \
-            git \
-            zip \
-            unzip \
-            openjdk-17-jdk \
-            autoconf \
-            libtool \
-            pkg-config \
-            zlib1g-dev \
-            libncurses5-dev \
-            libncursesw5-dev \
-            libtinfo5 \
-            cmake \
-            libffi-dev \
-            libssl-dev \
-            automake
+            build-essential git zip unzip openjdk-17-jdk \
+            autoconf automake libtool pkg-config cmake ccache \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 \
+            libffi-dev libssl-dev
 
-      - name: Install Buildozer and Cython
+      - name: Install Python tooling
         run: |
-          pip install --upgrade pip
+          python -m pip install --upgrade pip
           pip install buildozer==1.5.0 cython==0.29.36 virtualenv
 
-      - name: Cache Buildozer global directory
-        uses: actions/cache@v4
+      # Restore and save are split so the SDK/NDK/p4a download is cached
+      # even when the build itself fails (the old setup only saved on success).
+      - name: Restore buildozer cache
+        id: cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.buildozer
-          key: buildozer-global-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
-          restore-keys: |
-            buildozer-global-${{ runner.os }}-
+          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          restore-keys: buildozer-${{ runner.os }}-
 
-      - name: Build Debug APK with Buildozer
-        run: |
-          yes | buildozer -v android debug
+      - name: Build debug APK
+        run: buildozer -v android debug
 
-      - name: Upload Mika's Games APK Artifact
+      - name: Save buildozer cache
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Mikas-Games-APK
+          name: mikas-games-apk
           path: bin/*.apk
-          retention-days: 30
+          if-no-files-found: error
