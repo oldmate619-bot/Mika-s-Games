@@ -17,6 +17,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Lets you upload ONE zip to the repo root instead of many files.
+      - name: Unpack project zip (if present)
+        run: |
+          if [ -f mikas_games_fixed.zip ]; then unzip -o mikas_games_fixed.zip; fi
+
+      # Fail in seconds instead of after a 15 minute build
+      - name: Check required files
+        run: |
+          for f in main.py buildozer.spec assets/index.html; do
+            test -f "$f" || { echo "::error::Missing $f"; exit 1; }
+          done
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
